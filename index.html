@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>bloom.py — для Киры</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #050205;
+    color: #ff4d79;
+    font-family: "Courier New", monospace;
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  #canvas-wrap {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+    background: radial-gradient(circle at center, #15040e 0%, #050205 80%);
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  /* Код внизу как в терминале */
+  #terminal {
+    background: #0d0812;
+    border-top: 1px solid #2a1424;
+    padding: 10px 14px;
+    font-size: 13px;
+    color: #d9b8c8;
+    box-shadow: 0 -5px 25px rgba(255, 50, 120, 0.15);
+    font-family: "Courier New", monospace;
+  }
+  .term-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    color: #9b7b8e;
+    font-size: 12px;
+  }
+  .dots { display: flex; gap: 6px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; }
+  .dot.red { background: #ff5f56; }
+  .dot.yellow { background: #ffbd2e; }
+  .dot.green { background: #27c93f; }
+  .code {
+    white-space: pre;
+    overflow-x: auto;
+    line-height: 1.45;
+  }
+  .kw { color: #c792ea; }
+  .num { color: #f78c6c; }
+  .str { color: #c3e88d; }
+  .fn { color: #82aaff; }
+  .cm { color: #5c4b57; }
+</style>
+</head>
+<body>
+
+<div id="canvas-wrap">
+  <canvas id="flowerCanvas"></canvas>
+</div>
+
+<div id="terminal">
+  <div class="term-header">
+    <div class="dots">
+      <div class="dot red"></div>
+      <div class="dot yellow"></div>
+      <div class="dot green"></div>
+    </div>
+    <span>bloom.py — main()</span>
+    <span>×</span>
+  </div>
+  <div class="code">
+    <span class="kw">for</span> layer <span class="kw">in</span> LAYERS:
+        k, length = layer
+        phi = <span class="num">2</span> * math.pi * i / k + layer * <span class="num">0.07</span>
+        tilt = mix(<span class="num">0.06</span>, <span class="num">0.30</span> + layer * <span class="num">0.21</span>, ease(bloom))
+        a = tilt + curl(layer, bloom) * u * u
+        width = length * math.sin(math.pi * u) ** <span class="num">0.75</span>
+        word = <span class="str">"тебя: для тебя: " * </span> density
+        plot(phi, u, a, width, word)
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('flowerCanvas');
+const ctx = canvas.getContext('2d');
+
+let W, H, dpr;
+function resize() {
+  dpr = window.devicePixelRatio || 1;
+  W = canvas.clientWidth;
+  H = canvas.clientHeight;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  ctx.scale(dpr, dpr);
+}
+window.addEventListener('resize', resize);
+resize();
+
+// Слова, которыми "заполнен" цветок (как на скрине)
+const WORDS = ["тебя: ", "для тебя: ", "я тебя: ", "для тебя: ", "тебя: "];
+const WORD_COLORS = ["#ff6b9d", "#ff4d79", "#ff2e63", "#ff8fb1", "#d93660"];
+
+// Параметры 3D-пиона
+const LAYERS = [
+  { count: 6,  length: 95,  tiltBase: 0.25 },
+  { count: 8,  length: 78,  tiltBase: 0.40 },
+  { count: 10, length: 60,  tiltBase: 0.55 },
+  { count: 12, length: 42,  tiltBase: 0.70 },
+  { count: 14, length: 26,  tiltBase: 0.85 }
+];
+
+let bloom = 0; // 0..1 раскрытие
+
+function ease(t) {
+  return t * t * (3 - 2 * t);
+}
+
+function drawFrame(time) {
+  const cx = W / 2;
+  const cy = H / 2.1;
+  const scale = Math.min(W, H) * 0.0042;
+
+  ctx.clearRect(0, 0, W, H);
+
+  // Свечение под цветком
+  const grad = ctx.createRadialGradient(cx, cy, 10, cx, cy, Math.max(W, H) * 0.45);
+  grad.addColorStop(0, "rgba(255, 30, 100, 0.14)");
+  grad.addColorStop(0.5, "rgba(180, 10, 70, 0.06)");
+  grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  const b = ease(Math.min(1, bloom));
+
+  ctx.font = "bold 11px 'Courier New', monospace";
+  ctx.textBaseline = "middle";
+
+  LAYERS.forEach((layer, li) => {
+    const tilt = layer.tiltBase * (0.35 + 0.65 * b);
+    const len = layer.length * (0.45 + 0.55 * b) * scale;
+
+    for (let i = 0; i < layer.count; i++) {
+      const phi = (2 * Math.PI * i) / layer.count + li * 0.4 + time * 0.00015;
+
+      // Визуализация изогнутого лепестка точками/словами
+      const steps = 10;
+      for (let s = 0; s < steps; s++) {
+        const u = s / steps;
+        // 3D-координаты лепестка
+        const width = len * Math.sin(Math.PI * u) * 0.55;
+        const curl = Math.sin(u * Math.PI) * 0.35;
+        const x3 = Math.cos(phi) * (len * u + curl * len * 0.3);
+        const z3 = Math.sin(phi) * (len * u + curl * len * 0.3);
+        const y3 = -Math.sin(tilt + u * 0.7) * len * u - width * Math.sin(phi) * 0.5;
+
+        // Проекция с перспективой
+        const persp = 1 / (1.35 + z3 / (len * 2.5 + 1));
+        const px = cx + x3 * persp * 1.35;
+        const py = cy + y3 * persp * 1.35 + z3 * 0.12;
+
+        const depthAlpha = Math.max(0.15, Math.min(1, 0.45 + (1 - z3 / (len * 2)) * 0.55));
+        const word = WORDS[(i + s + li) % WORDS.length];
+        const color = WORD_COLORS[(i + li) % WORD_COLORS.length];
+
+        ctx.globalAlpha = depthAlpha * b * 0.95;
+        ctx.fillStyle = color;
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 8 * depthAlpha;
+        ctx.fillText(word, px - word.length * 2, py);
+      }
+    }
+  });
+
+  ctx.globalAlpha = 1;
+  ctx.shadowBlur = 0;
+
+  // Надпись внизу цветка (когда раскрылся)
+  if (bloom > 0.85) {
+    const alpha = (bloom - 0.85) / 0.15;
+    ctx.globalAlpha = alpha;
+    ctx.font = "bold 22px 'Courier New', monospace";
+    ctx.fillStyle = "#ff4d79";
+    ctx.shadowColor = "#ff2e63";
+    ctx.shadowBlur = 18;
+    ctx.textAlign = "center";
+    ctx.fillText("кира, я тебя люблю", cx, cy + Math.min(W, H) * 0.26);
+    ctx.globalAlpha = 1;
+    ctx.shadowBlur = 0;
+  }
+}
+
+// Анимация: раскрытие, затем пульсация
+let start = performance.now();
+function loop(now) {
+  const elapsed = (now - start) / 1000;
+  // Раскрытие за 3.5 секунды
+  bloom = Math.min(1, elapsed / 3.5);
+  // Лёгкое дыхание после раскрытия
+  const breath = bloom >= 1 ? 1 + Math.sin(elapsed * 1.6) * 0.025 : 1;
+  ctx.save();
+  ctx.translate(W / 2, H / 2.1);
+  ctx.scale(breath, breath);
+  ctx.translate(-W / 2, -H / 2.1);
+  drawFrame(now);
+  ctx.restore();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
